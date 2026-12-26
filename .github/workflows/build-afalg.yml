@@ -63,6 +63,13 @@ jobs:
 
           grep -q '^CONFIG_PACKAGE_kmod-crypto-user=m$' .config
 
+      - name: Build host tools
+        working-directory: ponwrt
+        run: |
+          make tools/install -j"$(nproc)" V=s
+          test -x staging_dir/host/bin/libdeflate-gzip
+          ls -lh staging_dir/host/bin/libdeflate-gzip
+
       - name: Build kernel modules
         working-directory: ponwrt
         run: |
