@@ -2,6 +2,11 @@ name: Build AN7581 AF_ALG modules
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - an7581-soe
+    paths:
+      - '.github/workflows/build-afalg.yml'
 
 permissions:
   contents: read
