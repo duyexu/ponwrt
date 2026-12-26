@@ -21,7 +21,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: pbs05/ponwrt
-          ref: 22ef18f937
+          ref: 22ef18f93797d21144bf9d47aac69e314372ee30
           path: ponwrt
 
       - name: Install build dependencies
