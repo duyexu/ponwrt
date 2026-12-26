@@ -1,0 +1,100 @@
+name: Build AN7581 AF_ALG modules
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+
+    steps:
+      - name: Checkout exact firmware source
+        uses: actions/checkout@v4
+        with:
+          repository: pbs05/ponwrt
+          ref: 22ef18f937
+          path: ponwrt
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential clang cmake cpio \
+            flex bison g++ gawk gcc-multilib \
+            gettext git libelf-dev libncurses-dev \
+            libssl-dev libz-dev zlib1g-dev \
+            python3 python3-pip python3-pyelftools \
+            python3-setuptools python3-yaml \
+            rsync unzip wget curl file \
+            device-tree-compiler libglib2.0-dev \
+            libgmp-dev libmpc-dev libmpfr-dev \
+            libreadline-dev libtool libltdl-dev \
+            libyaml-dev libgnutls28-dev \
+            zstd squashfs-tools swig
+
+      - name: Prepare configuration
+        working-directory: ponwrt
+        run: |
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+          cp configs/an7581.config .config
+
+          sed -i \
+            's/^# CONFIG_TARGET_airoha_an7581_DEVICE_nokia_xg-040g-tf-ubi is not set/CONFIG_TARGET_airoha_an7581_DEVICE_nokia_xg-040g-tf-ubi=y/' \
+            .config
+
+          echo 'CONFIG_PACKAGE_kmod-crypto-user=m' >> .config
+
+          make defconfig
+
+          grep -E \
+            'CONFIG_PACKAGE_kmod-crypto-user|CONFIG_TARGET_airoha_an7581|CONFIG_LINUX_6_18' \
+            .config
+
+          grep -q '^CONFIG_PACKAGE_kmod-crypto-user=m$' .config
+
+      - name: Build kernel modules
+        working-directory: ponwrt
+        run: |
+          make package/kernel/linux/compile -j"$(nproc)" V=s
+
+      - name: Collect APK packages
+        working-directory: ponwrt
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/afalg-artifacts"
+
+          for pkg in \
+            kmod-crypto-user \
+            kmod-crypto-rng \
+            kmod-crypto-hmac \
+            kmod-crypto-sha512 \
+            kmod-crypto-sha3
+          do
+            find bin -type f -name "${pkg}-*.apk" \
+              -exec cp -v {} "$GITHUB_WORKSPACE/afalg-artifacts/" \;
+          done
+
+          test -n "$(find "$GITHUB_WORKSPACE/afalg-artifacts" \
+            -name 'kmod-crypto-user-*.apk' -print -quit)"
+
+          {
+            echo "Source commit: $(git rev-parse HEAD)"
+            echo "Target: airoha/an7581"
+            echo "Device: nokia_xg-040g-tf-ubi"
+            echo "Kernel config:"
+            grep -E \
+              'CONFIG_PACKAGE_kmod-crypto-user|CONFIG_LINUX_6_18' \
+              .config
+          } > "$GITHUB_WORKSPACE/afalg-artifacts/BUILD-INFO.txt"
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: AN7581-AFALG-Modules
+          path: afalg-artifacts/
+          if-no-files-found: error
